@@ -18,3 +18,5 @@ data/raw/*
 # macOS and editor files
 .DS_Store
 .vscode/
+
+*.db

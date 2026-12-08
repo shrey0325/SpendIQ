@@ -26,3 +26,5 @@ INCOME_CATEGORIES = ["Salary", "Freelance"]
 
 # Safety limit for the synthetic generator
 MAX_MONTHS = 60
+# --- Database ---
+DB_PATH = DATA_DIR / "spendiq.db"
