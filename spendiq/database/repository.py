@@ -1,0 +1,97 @@
+"""Repository: all SQL for the transactions table lives here."""
+
+import pandas as pd
+
+from spendiq.config import EXPENSE_CATEGORIES, INCOME_CATEGORIES, TRANSACTION_TYPES
+
+_INSERT_SQL = (
+    "INSERT INTO transactions (date, description, amount, type, category) "
+    "VALUES (?, ?, ?, ?, ?)"
+)
+
+
+def _validate(date, description, amount, tx_type, category):
+    """Raise ValueError if a transaction is invalid. Returns cleaned values."""
+    try:
+        date = pd.Timestamp(date).strftime("%Y-%m-%d")
+    except (ValueError, TypeError):
+        raise ValueError(f"Invalid date: {date!r}")
+
+    description = str(description).strip()
+    if not description:
+        raise ValueError("Description cannot be empty")
+
+    try:
+        amount = float(amount)
+    except (ValueError, TypeError):
+        raise ValueError(f"Invalid amount: {amount!r}")
+    if not amount > 0:  # also catches NaN
+        raise ValueError("Amount must be greater than 0")
+
+    if tx_type not in TRANSACTION_TYPES:
+        raise ValueError(f"Type must be one of {TRANSACTION_TYPES}, got {tx_type!r}")
+
+    if category is not None:
+        allowed = EXPENSE_CATEGORIES if tx_type == "expense" else INCOME_CATEGORIES
+        if category not in allowed:
+            raise ValueError(f"Invalid category {category!r} for type {tx_type!r}")
+
+    return date, description, amount, tx_type, category
+
+
+def add_transaction(conn, date, description, amount, tx_type, category=None):
+    """Validate and insert one transaction. Returns the new row id."""
+    values = _validate(date, description, amount, tx_type, category)
+    cursor = conn.execute(_INSERT_SQL, values)
+    return cursor.lastrowid
+
+
+def add_transactions_bulk(conn, df):
+    """Validate every row of a DataFrame, then insert all (all-or-nothing).
+
+    Validation happens first, so one bad row means nothing is inserted.
+    Returns the number of rows inserted.
+    """
+    required = {"date", "description", "amount", "type"}
+    missing = required - set(df.columns)
+    if missing:
+        raise ValueError(f"Missing columns: {sorted(missing)}")
+
+    rows = []
+    for i, row in enumerate(df.itertuples(index=False)):
+        category = getattr(row, "category", None)
+        if pd.isna(category):
+            category = None
+        try:
+            rows.append(
+                _validate(row.date, row.description, row.amount, row.type, category)
+            )
+        except ValueError as exc:
+            raise ValueError(f"Row {i}: {exc}") from exc
+
+    conn.executemany(_INSERT_SQL, rows)
+    return len(rows)
+
+
+def get_all_transactions(conn):
+    """Return all transactions as a DataFrame, oldest first."""
+    return pd.read_sql_query(
+        "SELECT id, date, description, amount, type, category "
+        "FROM transactions ORDER BY date, id",
+        conn,
+    )
+
+
+def get_transactions_between(conn, start_date, end_date):
+    """Return transactions with start_date <= date <= end_date (YYYY-MM-DD)."""
+    return pd.read_sql_query(
+        "SELECT id, date, description, amount, type, category "
+        "FROM transactions WHERE date BETWEEN ? AND ? ORDER BY date, id",
+        conn,
+        params=(start_date, end_date),
+    )
+
+
+def count_transactions(conn):
+    """Return the total number of stored transactions."""
+    return conn.execute("SELECT COUNT(*) FROM transactions").fetchone()[0]
