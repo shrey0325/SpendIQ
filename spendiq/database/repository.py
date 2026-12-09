@@ -46,12 +46,8 @@ def add_transaction(conn, date, description, amount, tx_type, category=None):
     return cursor.lastrowid
 
 
-def add_transactions_bulk(conn, df):
-    """Validate every row of a DataFrame, then insert all (all-or-nothing).
-
-    Validation happens first, so one bad row means nothing is inserted.
-    Returns the number of rows inserted.
-    """
+def _validate_rows(df):
+    """Validate every row of a DataFrame. Returns a list of cleaned tuples."""
     required = {"date", "description", "amount", "type"}
     missing = required - set(df.columns)
     if missing:
@@ -68,9 +64,33 @@ def add_transactions_bulk(conn, df):
             )
         except ValueError as exc:
             raise ValueError(f"Row {i}: {exc}") from exc
+    return rows
 
+
+def add_transactions_bulk(conn, df):
+    """Validate every row, then insert all (all-or-nothing). Returns rows inserted."""
+    rows = _validate_rows(df)
     conn.executemany(_INSERT_SQL, rows)
     return len(rows)
+
+
+def _dedupe_key(date, description, amount, tx_type):
+    return (date, description, round(float(amount), 2), tx_type)
+
+
+def get_existing_keys(conn):
+    """Return the set of (date, description, amount, type) already stored."""
+    cursor = conn.execute("SELECT date, description, amount, type FROM transactions")
+    return {_dedupe_key(*row) for row in cursor}
+
+
+def add_new_transactions(conn, df):
+    """Insert only rows not already in the DB. Returns (inserted, skipped)."""
+    rows = _validate_rows(df)
+    existing = get_existing_keys(conn)
+    new_rows = [r for r in rows if _dedupe_key(*r[:4]) not in existing]
+    conn.executemany(_INSERT_SQL, new_rows)
+    return len(new_rows), len(rows) - len(new_rows)
 
 
 def get_all_transactions(conn):

@@ -7,7 +7,7 @@ Run from project root:
 import argparse
 import sys
 
-from spendiq.database.loader import load_csv_to_db
+from spendiq.database.loader import import_transactions_file
 
 
 def main(argv=None):
@@ -17,11 +17,11 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     try:
-        count = load_csv_to_db(args.csv, args.db)
+        inserted, skipped = import_transactions_file(args.csv, args.db)
     except (FileNotFoundError, ValueError) as exc:
         print(f"Error: {exc}")
         return 1
-    print(f"Loaded {count} transactions.")
+    print(f"Inserted {inserted} new transactions, skipped {skipped} duplicates.")
     return 0
 
 
