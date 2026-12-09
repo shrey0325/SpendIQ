@@ -63,10 +63,10 @@ col3.metric("Savings", format_money(totals["savings"]))
 col4.metric("Savings rate", "N/A" if rate is None else f"{rate:.1f}%")
 
 trend = savings_trend(df)
-st.plotly_chart(income_vs_expense_figure(trend), use_container_width=True)
-st.plotly_chart(savings_trend_figure(trend), use_container_width=True)
+st.plotly_chart(income_vs_expense_figure(trend), width="stretch")
+st.plotly_chart(savings_trend_figure(trend), width="stretch")
 st.plotly_chart(
-    category_spending_figure(category_spending(df)), use_container_width=True
+    category_spending_figure(category_spending(df)), width="stretch"
 )
 
 st.caption(f"{len(df)} transactions from {start_date} to {end_date}.")
