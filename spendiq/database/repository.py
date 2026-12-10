@@ -1,5 +1,7 @@
 """Repository: all SQL for the transactions table lives here."""
+import math
 
+import pandas as pd
 import pandas as pd
 
 from spendiq.config import EXPENSE_CATEGORIES, INCOME_CATEGORIES, TRANSACTION_TYPES
@@ -115,3 +117,44 @@ def get_transactions_between(conn, start_date, end_date):
 def count_transactions(conn):
     """Return the total number of stored transactions."""
     return conn.execute("SELECT COUNT(*) FROM transactions").fetchone()[0]
+
+
+def _validate_budget(category, monthly_limit):
+    """Raise ValueError if a budget is invalid. Returns cleaned values."""
+    if category not in EXPENSE_CATEGORIES:
+        raise ValueError(f"Budget category must be one of {EXPENSE_CATEGORIES}, got {category!r}")
+
+    if isinstance(monthly_limit, bool):  # True would silently become 1.0
+        raise ValueError(f"Invalid monthly limit: {monthly_limit!r}")
+    try:
+        monthly_limit = float(monthly_limit)
+    except (ValueError, TypeError):
+        raise ValueError(f"Invalid monthly limit: {monthly_limit!r}")
+    if not math.isfinite(monthly_limit) or monthly_limit <= 0:  # catches NaN and inf
+        raise ValueError("Monthly limit must be a finite number greater than 0")
+
+    return category, round(monthly_limit, 2)
+
+
+def set_budget(conn, category, monthly_limit):
+    """Create the budget for a category, or update it if it already exists (upsert)."""
+    category, monthly_limit = _validate_budget(category, monthly_limit)
+    conn.execute(
+        "INSERT INTO budgets (category, monthly_limit) VALUES (?, ?) "
+        "ON CONFLICT(category) DO UPDATE SET "
+        "monthly_limit = excluded.monthly_limit, updated_at = CURRENT_TIMESTAMP",
+        (category, monthly_limit),
+    )
+
+
+def get_budgets(conn):
+    """Return all budgets as a DataFrame [category, monthly_limit], sorted by category."""
+    return pd.read_sql_query(
+        "SELECT category, monthly_limit FROM budgets ORDER BY category", conn
+    )
+
+
+def delete_budget(conn, category):
+    """Delete a category's budget. Returns True if one was deleted, False if none existed."""
+    cursor = conn.execute("DELETE FROM budgets WHERE category = ?", (category,))
+    return cursor.rowcount > 0

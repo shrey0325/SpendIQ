@@ -11,7 +11,7 @@ INCOME_COLOR = "#2e7d32"
 EXPENSE_COLOR = "#c62828"
 SAVINGS_COLOR = "#1565c0"
 CUMULATIVE_COLOR = "#6a1b9a"
-
+BASELINE_COLOR = "#9e9e9e"
 
 def _check_columns(df: pd.DataFrame, required: list) -> None:
     missing = [col for col in required if col not in df.columns]
@@ -131,5 +131,46 @@ def category_spending_figure(category_df: pd.DataFrame) -> go.Figure:
         xaxis_title=f"Amount ({CURRENCY})",
         yaxis_title="",
         height=max(350, 40 * len(category_df) + 120),
+    )
+    return fig
+
+
+def category_comparison_figure(
+    comparison_df: pd.DataFrame, baseline_month: str, current_month: str
+    )-> go.Figure:
+    """Grouped horizontal bars: expense per category in two months.
+
+    Expects the output of comparison.category_comparison() and keeps its
+    order, so the biggest increase is on top.
+    """
+    _check_columns(comparison_df, ["category", "baseline", "current"])
+    if comparison_df.empty:
+        return _empty_figure("No expenses in either month")
+
+    fig = go.Figure()
+    fig.add_bar(
+        x=comparison_df["baseline"],
+        y=comparison_df["category"],
+        orientation="h",
+        name=baseline_month,
+        marker_color=BASELINE_COLOR,
+        hovertemplate=f"%{{y}}<br>{baseline_month}: {CURRENCY}%{{x:,.2f}}<extra></extra>",
+    )
+    fig.add_bar(
+        x=comparison_df["current"],
+        y=comparison_df["category"],
+        orientation="h",
+        name=current_month,
+        marker_color=EXPENSE_COLOR,
+        hovertemplate=f"%{{y}}<br>{current_month}: {CURRENCY}%{{x:,.2f}}<extra></extra>",
+    )
+    fig.update_yaxes(autorange="reversed")
+    fig.update_layout(
+        barmode="group",
+        title=f"Spending by category: {baseline_month} vs {current_month}",
+        xaxis_title=f"Amount ({CURRENCY})",
+        yaxis_title="",
+        legend_title_text="",
+        height=max(400, 60 * len(comparison_df) + 120),
     )
     return fig
