@@ -158,3 +158,36 @@ def delete_budget(conn, category):
     """Delete a category's budget. Returns True if one was deleted, False if none existed."""
     cursor = conn.execute("DELETE FROM budgets WHERE category = ?", (category,))
     return cursor.rowcount > 0
+
+def update_missing_categories(conn, assignments):
+    """Fill in the category of expenses that have none. Returns rows updated.
+
+    assignments is an iterable of (transaction_id, category) pairs. Only
+    expense rows whose category is NULL or blank are changed, so an existing
+    category is never overwritten. Every pair is validated first: one bad
+    pair means nothing is updated.
+    """
+    cleaned = []
+    for transaction_id, category in assignments:
+        if isinstance(transaction_id, bool):
+            raise ValueError(f"Invalid transaction id: {transaction_id!r}")
+        try:
+            row_id = int(transaction_id)
+        except (TypeError, ValueError, OverflowError):
+            raise ValueError(f"Invalid transaction id: {transaction_id!r}") from None
+        if row_id != transaction_id:
+            raise ValueError(f"Invalid transaction id: {transaction_id!r}")
+        if category not in EXPENSE_CATEGORIES:
+            raise ValueError(f"Invalid expense category: {category!r}")
+        cleaned.append((category, row_id))
+
+    updated = 0
+    for category, row_id in cleaned:
+        cursor = conn.execute(
+            "UPDATE transactions SET category = ? "
+            "WHERE id = ? AND type = 'expense' "
+            "AND (category IS NULL OR TRIM(category) = '')",
+            (category, row_id),
+        )
+        updated += cursor.rowcount
+    return updated
