@@ -28,3 +28,7 @@ INCOME_CATEGORIES = ["Salary", "Freelance"]
 MAX_MONTHS = 60
 # --- Database ---
 DB_PATH = DATA_DIR / "spendiq.db"
+
+# --- Machine learning ---
+MODELS_DIR = PROJECT_ROOT / "models"
+CATEGORISER_MODEL_PATH = MODELS_DIR / "categoriser.joblib"
